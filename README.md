@@ -105,10 +105,19 @@ This part reports what others said. These are their opinions and claims, not fin
 | `leash traffic FILE` | Shows what the app sends, from a network log of its developer tools: field names, no values | Adds `results/traffic-<date>.txt` | Delete the file |
 | `leash traffic` | Experimental. Records what the app sends, with mitmproxy: field names, no values. **Read the next section first** | During the recording: the automatic proxy setting and one trusted certificate | Automatic at the end. After a crash: `leash traffic cleanup` |
 
-- `results/` is in `~/Security/reports/claude-desktop-check/`, outside this repository.
+- `results/` is in `~/claude-leash-reports/`, outside this repository. The tool creates the folder. `leash status` shows which folder it uses.
 - `undo` removes only the lines that this tool added. They end in `# claude-leash`. The backups stay as `/etc/hosts.claude-leash-<date>`.
 - Never put `sudo` before `leash`. It asks for the password itself, only for the change to `/etc/hosts`.
 - One public audit says that Segment is no longer in the desktop app [11]. The block for it covers older versions.
+
+To use another folder for the reports, write its path into a setting file. The watch uses it from the next check. Old reports stay in the old folder. Do not choose Desktop, Documents or Downloads: macOS can refuse them to the hourly watch.
+
+```bash
+mkdir -p ~/.config/claude-leash
+echo "~/Private/leash-reports" > ~/.config/claude-leash/reports-folder
+```
+
+To go back to the default, delete that file.
 
 ## What you can and cannot see
 
@@ -167,7 +176,7 @@ leash watch uninstall
 rm /opt/homebrew/bin/leash
 ```
 
-Then delete this folder and `~/Security/reports/claude-desktop-check/`.
+Then delete this folder, the reports folder and, if you made it, `~/.config/claude-leash/`.
 
 ## How the code is built
 

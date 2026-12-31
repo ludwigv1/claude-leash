@@ -2,6 +2,7 @@
 results/
 evidence/
 reports/
+claude-leash-reports/
 scan-*/
 cookie-*.txt
 traffic-*.txt

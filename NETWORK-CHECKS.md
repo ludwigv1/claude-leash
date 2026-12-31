@@ -8,7 +8,7 @@ Written 2026-12-31 for Claude 20.12914.0. Do the parts in this order.
 leash scan
 ```
 
-It writes a new folder in `~/Security/reports/claude-desktop-check/results/`. It only reads. It can take some minutes.
+It writes a new folder in `~/claude-leash-reports/results/`. It only reads. It can take some minutes.
 
 Background items that need administrator rights are not in the scan. To see them:
 

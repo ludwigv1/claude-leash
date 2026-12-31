@@ -45,6 +45,15 @@ class Privacy(unittest.TestCase):
         out = quiet(devtools.scan, [entry])
         self.assertIn("title", out); self.assertIn("?t", out); self.assertNotIn("SECRET", out); self.assertTrue(devtools.has_cookies([entry]))
 
+class Reports(unittest.TestCase):
+    def test_default_folder_and_setting(self):
+        self.assertEqual(common.reports_folder(), common.HOME / "claude-leash-reports")
+        common.SETTING.parent.mkdir(parents=True)
+        try:
+            common.SETTING.write_text("~/other place\n"); self.assertEqual(common.reports_folder(), common.HOME / "other place")
+            common.SETTING.write_text("\n"); self.assertEqual(common.reports_folder(), common.HOME / "claude-leash-reports")
+        finally: common.SETTING.unlink()
+
 class Watch(unittest.TestCase):
     def run_check(self, answer):
         with mock.patch.multiple(watch, blocked=answer, notify=mock.DEFAULT, version=lambda: "1.0", code_hosts=dict, files=lambda _: [], run=lambda *a: "", cache=lambda newer=0: []) as m:

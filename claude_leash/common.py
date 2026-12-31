@@ -5,7 +5,13 @@ from urllib.parse import urlsplit
 HOME = Path.home()
 DATA = HOME / "Library/Application Support/Claude"
 APP = Path("/Applications/Claude.app")
-REPORTS = HOME / "Security/reports/claude-desktop-check"   # reports stay here, away from the code
+SETTING = HOME / ".config/claude-leash/reports-folder"   # optional: one line with another folder for the reports
+def reports_folder():
+    """The folder from the setting file, or the default. Reports stay away from the code."""
+    try: other = SETTING.read_text().strip()
+    except OSError: other = ""
+    return HOME / (Path(other).expanduser() if other else "claude-leash-reports")
+REPORTS = reports_folder()
 OUT = REPORTS / "results"
 OWN = re.compile(r"(^|\.)(anthropic\.com|claude\.ai|claude\.com|claudeusercontent\.com)$")
 SIFT = re.compile(r"siftscience|sift\.com|hexagon-cdn", re.I)
