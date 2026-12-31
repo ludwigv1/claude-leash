@@ -1,0 +1,200 @@
+# claude-leash
+
+[![Tests](https://github.com/ludwigv1/claude-leash/actions/workflows/tests.yml/badge.svg)](https://github.com/ludwigv1/claude-leash/actions/workflows/tests.yml)
+[![Licence: MIT](https://img.shields.io/badge/licence-MIT-blue)](LICENSE)
+![Platform: macOS](https://img.shields.io/badge/platform-macOS-lightgrey)
+![Python 3.9 or newer](https://img.shields.io/badge/python-3.9%2B-blue)
+
+One command, `leash`, that checks, watches and blocks tracking in the Claude Desktop app on a Mac.
+
+**Unofficial.** This project is not affiliated with, endorsed by or supported by Anthropic. "Claude" is Anthropic's trademark.
+
+**Before you use it**
+
+- **Tested only on one Mac**, the author's, and on made-up data. The recording with mitmproxy was not tested on macOS at all.
+- **It blocks a fraud check.** Anthropic lists Sift for "fraud and abuse detection" [2]. Its consumer terms forbid bypassing its protective measures [3]. This tool blocks Sift's servers. Read the terms and decide for yourself.
+- **It changes `/etc/hosts` only when you run `leash block apply`, `add` or `undo`.** The table below lists every change and how to undo it.
+
+## Start
+
+```bash
+git clone https://github.com/ludwigv1/claude-leash.git
+cd claude-leash
+./leash status
+```
+
+`status` shows if the hourly watch runs, what the last check found, and which servers are blocked. It changes nothing.
+
+You need macOS and Python 3.9 or newer. There is nothing else to install, except mitmproxy for one optional command.
+
+To type `leash` in each folder, run this in the `claude-leash` folder (Homebrew on Apple silicon):
+
+```bash
+ln -s "$PWD/leash" /opt/homebrew/bin/leash
+```
+
+## What was found, and by whom
+
+As of 31 December 2026. This section repeats what Anthropic, researchers and news sites have published. The numbers point to the sources at the end. It is about three different things:
+
+| Name | What it is | State |
+|---|---|---|
+| Umber Finch | Anthropic's device check inside the desktop app | Ended and removed in 20.3155.2 [1] |
+| Glistening Summit | Anthropic's browser fingerprint code | Not in 20.10192.1, according to LiteLoaderCC [4] |
+| Sift | Script of an outside fraud-detection company | Still in the newest builds that LiteLoaderCC checked [4] |
+
+### Confirmed by Anthropic
+
+**Umber Finch** [1]
+
+- The test ran from 15 to 27 December 2026 on fewer than 10% of the Free, Pro, Max and Ultra accounts that use the app. Team, Enterprise and API accounts were not in it.
+- It collected machine IDs, serial numbers and security chip keys, which the app hashed. It also collected hardware, disk encryption and antivirus status, VPN or proxy use, time zone, language and country.
+- Anthropic says that it did not read chats, documents or typed text, and that it is deleting the data, except where the law requires it to keep some.
+- Its stated reason is fraud: fake accounts that are created in bulk and resold. It admits that the code was broader than the test needed.
+- A file named Umber Finch on your Mac does not prove that the check ran.
+
+**Sift** is on Anthropic's public list of subprocessors, for fraud and abuse detection [2].
+
+### Reported by others
+
+**Umber Finch.** LiteLoaderCC took the module apart. On Windows it built a report with 136 fields [4]. On a Mac, Patrick Wardle counted at least 37 details that it could read, The Next Web reports [5]. Both say that it could count key presses for five seconds, but not which keys [4][5].
+
+**Sift**
+
+- LiteLoaderCC and David Bellamy report that the script loads from `s-cdn.anthropic.com`, and that this name is an alias for `b-0.hexagon-cdn.com` [4][6]. Bellamy identifies that server as Sift's and calls the method CNAME cloaking [6].
+- LiteLoaderCC recorded two requests with 77 and 79 fields: screen, graphics, audio and canvas fingerprints, time zone and, after login, the account ID [4].
+- Bellamy published one saved request from 11 September 2026. He says that it holds the title of a private chat, the chat's address and an account ID, but no message text [6].
+- The Next Web writes that it cannot confirm on its own that the file is unchanged. It also reports on another user, who found 14 requests on their Mac, none with a private chat title. That user says that the newer code seems designed to stop this [7].
+
+**Glistening Summit**
+
+- LiteLoaderCC and AppleInsider report that it could read browser and graphics details for a fingerprint, and that it was switched off in the copy inside 20.3155.2 [4][8].
+- Notebookcheck reports that several Reddit users found its saved timestamps in their browsers, with dates up to 28 December [9]. AppleInsider points out that the desktop app can create such a record before it contacts Anthropic's server [8].
+
+### Open questions, according to the reports
+
+- AppleInsider: it is unclear if Glistening Summit ever sent user data to Anthropic. No public recording shows it [8].
+- The Next Web: nobody has shown how many users had chat titles sent to Sift, what Sift kept, or if it still happens [7].
+- The Next Web: Anthropic has not said if the Umber Finch test led to bans [5].
+
+The Next Web found no public answer from Anthropic or Sift about the chat titles [7].
+
+## The public reaction
+
+This part reports what others said. These are their opinions and claims, not findings of this project.
+
+- Users called Umber Finch spyware. On Reddit and other networks, people discussed cancelling, refunds and lawsuits [10].
+- Nadim Kobeissi, a director of the security firm Symbolic Software, called Claude "malware" and told people to uninstall it [5].
+- Patrick Wardle of Objective-See disagreed. From what he could verify on macOS, he would not call it spyware, and he found the fraud explanation plausible. He could not open the encrypted part [5].
+- Two users sued Anthropic in a federal court in California. They claim, among other things, invasion of privacy. No court has ruled on this [5].
+- Addy Osmani of Anthropic apologised on X. He wrote that the company should have been far more open about the check, and that people have a right to be upset [10].
+- After the removal, users found Sift and Glistening Summit in the updated app. Anthropic's notice about Umber Finch mentions neither [1][9].
+
+## Commands
+
+| Command | What it does | What it changes on the Mac | Undo |
+|---|---|---|---|
+| `leash status` | Shows the watch, the last check and the blocks | Nothing | |
+| `leash scan` | Full check of the app. Run it after an app update | Adds a folder `results/scan-<date>/` | Delete the folder |
+| `leash cookie WORD` | Traces the origin of one website's cookie, for example `leash cookie example.com` | Adds `results/cookie-<date>.txt` | Delete the file |
+| `leash watch` | One check now | Adds a line to `results/watch.log`, updates `watch-state.json` | Delete the files |
+| `leash watch install` | Runs that check each hour and shows a warning | Adds `~/Library/LaunchAgents/local.claude-sift-watch.plist` | `leash watch uninstall` |
+| `leash block` | Shows the blocks | Nothing | |
+| `leash block apply` | Blocks Sift, Segment and Datadog | Adds lines to `/etc/hosts`, after a backup. Asks for your password | `leash block undo` |
+| `leash block apply meta` | Blocks Meta's script on the whole Mac. Facebook login on other sites can fail | The same | `leash block undo meta` |
+| `leash block add SERVER` | Blocks one server that the watch found | The same | `leash block undo found` |
+| `leash traffic FILE` | Shows what the app sends, from a network log of its developer tools: field names, no values | Adds `results/traffic-<date>.txt` | Delete the file |
+| `leash traffic` | Experimental. Records what the app sends, with mitmproxy: field names, no values. **Read the next section first** | During the recording: the automatic proxy setting and one trusted certificate | Automatic at the end. After a crash: `leash traffic cleanup` |
+
+- `results/` is in `~/Security/reports/claude-desktop-check/`, outside this repository.
+- `undo` removes only the lines that this tool added. They end in `# claude-leash`. The backups stay as `/etc/hosts.claude-leash-<date>`.
+- Never put `sudo` before `leash`. It asks for the password itself, only for the change to `/etc/hosts`.
+- One public audit says that Segment is no longer in the desktop app [11]. The block for it covers older versions.
+
+## What you can and cannot see
+
+| Method | Result |
+|---|---|
+| Files and caches (`leash scan`) | Works. Shows traces of past requests, not all of them |
+| LuLu | Shows which process connects to which server, not the content |
+| Chrome's recording option, `--log-net-log` | On the author's Mac, app 20.12914.0 wrote no log |
+| `SSLKEYLOGFILE`, a file with the encryption keys | On the author's Mac, the app wrote no keys |
+| The app's developer tools (**Help > Troubleshooting > Enable Developer Mode**) | They show the requests of the window, not those of the app's main process |
+| `leash traffic`, with mitmproxy | Built to record both. Not tested on macOS or with the real app |
+
+**Risk of `leash traffic` for your account: not tested, so there is no promise that it is safe.** mitmproxy changes no request, but it makes the connection to Anthropic itself, in place of the Claude app. In January 2026, Thariq of Anthropic wrote that abuse filters had banned accounts that used Claude subscriptions through third-party programs, and that all bans they knew of were lifted [12]. That case was about other programs, not about a debugging proxy with the official app.
+
+What the command does to limit harm:
+
+- It adds no network extension.
+- Only Anthropic's servers and the servers in the block list go through it.
+- It removes its proxy setting and certificate at the end.
+- It stops at the first bot check.
+
+Do not run it on an account that you cannot afford to lose. In the EU, a GDPR access request to Anthropic asks what data it holds about you, with no technical risk. The steps for each method are in [NETWORK-CHECKS.md](NETWORK-CHECKS.md).
+
+## When a warning comes
+
+The watch finds a problem and names the command. You decide and run it.
+
+| Warning | Do this |
+|---|---|
+| `New Sift server, not blocked: NAME` | `leash block add NAME`, then quit Claude and open it again |
+| `The block for NAME no longer works` | Run the command in the warning. A macOS update can reset `/etc/hosts` |
+| `Sift seems to use NAME. Claude needs that server` | Do not block it. A block would stop Claude |
+| `The app reached s-cdn.anthropic.com after the last check` | Quit Claude and open it again. If the warning comes back, look at `leash block` |
+| `Device check ...` | Run `leash scan` and keep the result |
+
+`leash block add` accepts only a server that the watch found, and it refuses the main servers that Claude needs. The watch can be wrong. If Claude stops working after a block, use the undo command.
+
+## Security
+
+- The tool sends your data nowhere and only reads the Claude app's files. `status`, `scan`, `watch` and `block` look up the names of the tracking servers, to test the block.
+- Any program that can edit this folder can change what runs each hour, and what runs when you type your password for a block. That includes AI tools with access to the folder. Read a change before you run `leash block`.
+- The results are private: they show which services and websites left traces in the app. Do not share them without reading them first.
+- The watch needs no administrator rights, on purpose. That is why it warns and does not block by itself.
+
+## Move or remove
+
+The hourly item and the link hold the full path of the tool. If you move the folder, make the link again with `ln -sf` and run `leash watch install`.
+
+To remove everything:
+
+```bash
+leash block undo
+leash block undo meta
+leash block undo found
+leash watch uninstall
+rm /opt/homebrew/bin/leash
+```
+
+Then delete this folder and `~/Security/reports/claude-desktop-check/`.
+
+## How the code is built
+
+`leash` is only the start file. `claude_leash/cli.py` reads what you typed and calls one module. Each module does one job. The tests use made-up data and a temporary home folder:
+
+```bash
+python3 -m unittest discover tests
+```
+
+GitHub runs the same tests on macOS after each push. The Tests badge shows the result. It covers the made-up data only, not the real Claude app.
+
+## Sources
+
+1. [Anthropic, "Removing a fraud prevention test from Claude"](https://support.claude.com/en/articles/19289096-removing-a-fraud-prevention-test-from-claude)
+2. [Anthropic, list of subprocessors](https://trust.anthropic.com/subprocessors)
+3. [Anthropic, consumer terms](https://www.anthropic.com/legal/consumer-terms)
+4. [LiteLoaderCC, code analysis](https://github.com/LiteLoaderCC/claude-risk-control-report/blob/main/README.en.md)
+5. [The Next Web, on Wardle's analysis, Kobeissi and the lawsuit](https://thenextweb.com/news/claude-desktop-hidden-device-check-umber-finch-anthropic)
+6. [David Bellamy, saved cache files](https://github.com/DavidBellamy/claude-sift-beacon-evidence). The repository shows the title of a private chat
+7. [The Next Web, on the chat titles](https://thenextweb.com/news/claude-chat-titles-sift-mac-app-bellamy)
+8. [AppleInsider, on Glistening Summit](https://appleinsider.com/articles/26/12/31/first-claude-desktop-data-stealer-deletion-opened-the-door-for-a-second)
+9. [Notebookcheck, on Sift and Glistening Summit](https://www.notebookcheck.net/Glistening-Summit-and-Sift-fingerprinters-found-in-Claude-after-Umber-Finch-removal.1491946.0.html)
+10. [MacRumors, on the reaction and the apology](https://www.macrumors.com/2026/12/29/anthropic-removes-claude-spyware/)
+11. [B1anYu, desktop audit of 20.3155.1](https://github.com/B1anYu/claude-telemetry-audit/blob/main/telemetry/desktop.md), in Chinese
+12. [Thariq of Anthropic, 9 January 2026, copy of the thread](https://threadreaderapp.com/thread/2009689809875591565.html)
+
+## Licence
+
+[MIT](LICENSE)
