@@ -12,7 +12,52 @@ One command, `leash`, that checks, watches and blocks tracking in the Claude Des
 **Before you use it**
 
 - **It blocks a fraud check.** Anthropic lists Sift for "fraud and abuse detection" [2]. Its consumer terms forbid bypassing its protective measures [3]. This tool blocks Sift's servers. Read the terms and decide for yourself.
-- **It changes `/etc/hosts` only when you run `leash block apply`, `add` or `undo`.** The table below lists every change and how to undo it.
+- **It changes `/etc/hosts` only when you run `leash block apply`, `add` or `undo`.** The table under [Commands](#commands) lists every change and how to undo it.
+
+## Requirements
+
+| Program | What it is for | Needed for | Install |
+|---|---|---|---|
+| macOS with the Claude Desktop app | The app that `leash` checks | Everything | [claude.ai/download](https://claude.ai/download) |
+| Python 3.9 or newer, and git | Run and download the tool | Everything | `xcode-select --install` |
+| LuLu | See and approve Claude's connections | Part 2 of the network guide | [LuLu page](https://objective-see.org/products/lulu.html) |
+| Homebrew | Installs the next two programs | The next two programs | [brew.sh](https://brew.sh) |
+| terminal-notifier | A click on a warning opens the log | `leash watch` warnings | `brew install terminal-notifier` |
+| mitmproxy, on Apple silicon | Records what the app sends | `leash traffic` without a file | `brew install --cask mitmproxy` |
+
+## Install
+
+Install the programs in this order. Each command goes into the Terminal app.
+
+**1. Python and git.** They run and download the tool. You need Python 3.9 or newer. This adds Apple's versions of both:
+
+```bash
+xcode-select --install
+```
+
+**2. LuLu**, a free firewall from Objective-See. It shows which servers Claude connects to, and asks you about new connections. `leash` finds and blocks known trackers, and LuLu shows the connections that `leash` does not know.
+
+- Download it from [the LuLu page](https://objective-see.org/products/lulu.html), move `LuLu.app` to the Applications folder and open it. It guides you through the approvals that macOS asks for.
+- Its **Network Monitor** opens Netiquette, a list of live connections. It is part of LuLu, so there is nothing more to install.
+- **Do not make a block rule for `Claude Helper`.** On the author's Mac, that rule stopped the whole app from connecting until it was deleted. Use LuLu to see and approve connections, and use `leash block` for the trackers. The steps are in part 2 of [NETWORK-CHECKS.md](NETWORK-CHECKS.md).
+
+**3. Homebrew**, a program that installs other programs. Follow the steps on [brew.sh](https://brew.sh).
+
+**4. terminal-notifier.** With it, a click on a warning from the watch opens the log:
+
+```bash
+brew install terminal-notifier
+```
+
+**5. mitmproxy**, only if you want to record with `leash traffic`. Read [the risk for your account](#what-you-can-and-cannot-see) first. It needs an Apple silicon Mac:
+
+```bash
+brew install --cask mitmproxy
+```
+
+If a program from steps 2 to 5 is missing, `leash` still runs. macOS shows the warnings without terminal-notifier, and `leash traffic` tells you that mitmproxy is missing.
+
+With Python 3.14 or newer (`brew install python`), `leash scan` can also read cache files packed with zstd.
 
 ## Start
 
@@ -24,13 +69,13 @@ cd claude-leash
 
 `status` shows if the hourly watch runs, what the last check found, and which servers are blocked. It changes nothing.
 
-You need macOS and Python 3.9 or newer. There is nothing else to install, except mitmproxy for one optional command.
-
-To type `leash` in each folder, run this in the `claude-leash` folder (Homebrew on Apple silicon):
+To type `leash` in each folder, run this once in the `claude-leash` folder. It adds one line to `~/.zshrc`, the settings file of the terminal. Then open a new terminal window.
 
 ```bash
-ln -s "$PWD/leash" /opt/homebrew/bin/leash
+echo "alias leash='$PWD/leash'" >> ~/.zshrc
 ```
+
+Without this step, type `./leash` in the `claude-leash` folder instead of `leash`.
 
 ## What was found, and by whom
 
@@ -148,6 +193,7 @@ The watch finds a problem and names the command. You decide and run it.
 | Warning | Do this |
 |---|---|
 | `New Sift server, not blocked: NAME` | `leash block add NAME`, then quit Claude and open it again |
+| `s-cdn.anthropic.com (Sift) is not blocked` | Run `leash block apply` if you want the block. This also comes on a Mac where you never blocked anything |
 | `The block for NAME no longer works` | Run the command in the warning. A macOS update can reset `/etc/hosts` |
 | `Sift seems to use NAME. Claude needs that server` | Do not block it. A block would stop Claude |
 | `The app reached s-cdn.anthropic.com after the last check` | Quit Claude and open it again. If the warning comes back, look at `leash block` |
@@ -164,7 +210,7 @@ The watch finds a problem and names the command. You decide and run it.
 
 ## Move or remove
 
-The hourly item and the link hold the full path of the tool. If you move the folder, make the link again with `ln -sf` and run `leash watch install`.
+The hourly item and the line in `~/.zshrc` hold the full path of the tool. If you move the folder, correct that line and run `leash watch install`.
 
 To remove everything:
 
@@ -173,10 +219,9 @@ leash block undo
 leash block undo meta
 leash block undo found
 leash watch uninstall
-rm /opt/homebrew/bin/leash
 ```
 
-Then delete this folder, the reports folder and, if you made it, `~/.config/claude-leash/`.
+Then delete the `alias leash=` line in `~/.zshrc`, this folder, the reports folder and, if you made it, `~/.config/claude-leash/`.
 
 ## How the code is built
 

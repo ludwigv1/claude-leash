@@ -6,7 +6,7 @@ from unittest import mock
 sys.dont_write_bytecode = True
 TEMP = tempfile.TemporaryDirectory(); os.environ["HOME"] = TEMP.name   # before the import: the modules read HOME when they load
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from claude_leash import block, capture, common, devtools, traffic, watch
+from claude_leash import block, capture, cli, common, devtools, traffic, watch
 
 def quiet(f, *a):
     out = io.StringIO()
@@ -63,11 +63,23 @@ class Watch(unittest.TestCase):
         out, notify = self.run_check(lambda h: True)
         self.assertIn("OK version 1.0", out); notify.assert_not_called()
         out, notify = self.run_check(lambda h: False)
-        self.assertIn("ALERT The block for s-cdn.anthropic.com no longer works", out); notify.assert_called_once()
+        self.assertIn("ALERT s-cdn.anthropic.com (Sift) is not blocked", out); notify.assert_called_once()
 
 class Proxy(unittest.TestCase):
     def test_only_listed_servers_use_the_proxy(self):
         text = capture.pac(8899, ["claude.ai"]); self.assertIn('"claude.ai"', text); self.assertIn("PROXY 127.0.0.1:8899; DIRECT", text)
     def test_cleanup_without_a_recording(self): self.assertIn("Nothing to clean up", quiet(capture.cleanup))
+
+class Stranger(unittest.TestCase):
+    """A Mac with nothing but macOS and Python."""
+    def test_recording_without_mitmproxy_says_what_is_missing(self):
+        with mock.patch.object(capture.shutil, "which", return_value=None), self.assertRaises(SystemExit) as e: capture.record(Path(TEMP.name) / "out.txt")
+        self.assertIn("needs mitmproxy", str(e.exception)); self.assertFalse(capture.WORK.exists())
+    def test_warning_without_terminal_notifier_uses_macos(self):
+        with mock.patch.object(watch.shutil, "which", return_value=None), mock.patch.object(watch, "run") as run: watch.notify("text")
+        self.assertEqual(run.call_args[0][0], "osascript")
+    def test_scan_without_the_app_stops_with_a_message(self):
+        with mock.patch.object(common, "APP", Path(TEMP.name) / "none.app"), self.assertRaises(SystemExit) as e: cli.need_app()
+        self.assertIn("not in the Applications folder", str(e.exception))
 
 if __name__ == "__main__": unittest.main()

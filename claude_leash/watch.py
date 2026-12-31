@@ -24,7 +24,7 @@ def check():
     st = json.loads(STATE.read_text()) if STATE.exists() else {}
     first, now, since = not st, time.time(), st.get("last", 0)
     alerts, notes = [], []
-    if blocked(KNOWN) is False: alerts.append(f"The block for {KNOWN} no longer works. Run: leash block apply")
+    if blocked(KNOWN) is False: alerts.append(f"{KNOWN} (Sift) is not blocked. Run: leash block apply")
     states = {h: blocked(h) for h in [*BLOCK, *META] if h != KNOWN}
     was = set(st.get("was_blocked", []))   # a server that you never blocked gives no warning
     alerts += [f"The block for {h} no longer works. Run: leash block apply{' meta' if h in META else ''}" for h in sorted(was) if states.get(h) is False]

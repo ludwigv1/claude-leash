@@ -50,7 +50,7 @@ def cleanup():
     return ok
 def interrupt(*_): raise KeyboardInterrupt
 def record(out):
-    if not shutil.which("mitmdump"): sys.exit("mitmproxy is not installed. Read NETWORK-CHECKS.md, part 4, first.")
+    if not shutil.which("mitmdump"): sys.exit("This command needs mitmproxy, an extra program. All other commands work without it. Read NETWORK-CHECKS.md, part 4, first.")
     if WORK.exists(): sys.exit("An earlier recording was not cleaned up. Run: leash traffic cleanup")
     if sh("pgrep", "-x", "Claude").stdout.strip(): sys.exit("Claude is open. Quit it with Cmd+Q, then start again. Nothing was changed.")
     svc = service()

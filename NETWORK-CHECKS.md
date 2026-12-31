@@ -1,6 +1,6 @@
 # Live checks of the Claude app: LuLu and mitmproxy
 
-Written 2026-12-31 for Claude 20.12914.0. Do the parts in this order.
+Written 2026-12-31 for Claude 20.12914.0. Install LuLu before part 2 and mitmproxy before part 4. The steps are in [README.md](README.md).
 
 ## 1. App scan
 
@@ -25,6 +25,8 @@ sudo sfltool dumpbtm | grep -i -B4 -A8 -E 'claude|anthropic'
 3. **Know the default.** LuLu's default setting "Allow Installed Applications" lets programs that were on the Mac before LuLu connect without an alert [1]. So no alert does not mean no connection.
 4. **Get an alert for each new server.** Turn off "Allow Installed Applications" in LuLu's settings, and delete the Claude rules in the rules window. Then use Claude. For each alert, open **Details and Options** and set the rule scope to **Remote Endpoint**. If you keep the default scope, one click allows the whole process.
 5. **Allow** these, or Claude stops working: `claude.ai`, `api.anthropic.com`, `assets-proxy.anthropic.com`, `downloads.claude.ai`, `*.claudeusercontent.com`.
+
+**Do not make a block rule for `Claude Helper`.** On the author's Mac, that rule stopped the whole app from connecting until it was deleted. If this happens to you, delete the rule in LuLu's rules window, then quit Claude and open it again.
 
 **Limits**
 
@@ -92,7 +94,7 @@ This uses mitmproxy as a normal proxy. It adds **no network extension**, so it i
 **Steps**
 
 1. Close other browsers that have claude.ai open. Disconnect any VPN.
-2. `brew install --cask mitmproxy` (Apple silicon only). Do not open or allow "Mitmproxy Redirector". This method does not need it.
+2. `brew install --cask mitmproxy` (Apple silicon only). The command `mitmdump --version` must work in the terminal. Do not open or allow "Mitmproxy Redirector". This method does not need it.
 3. Quit Claude with Cmd+Q, then run `leash traffic`. macOS asks for your password.
 4. Open Claude. If it does not load, press Ctrl+C in the terminal at once.
 5. Use Claude for three minutes: a new chat with a harmless text, projects, settings, the connector list. Do not use Code or Cowork, because they can refuse the certificate. Do not unlink the Mac.
@@ -108,7 +110,7 @@ scutil --proxy
 
 **Security:** during the recording, mitmproxy can read your chats and your login cookie. Nothing of this is saved. The result holds field names only.
 
-**Not covered:** programs that ignore the macOS proxy setting, other companies' servers that are not in `leash block` (LuLu or Netiquette shows those connections), and requests to Google.
+**Not covered:** programs that ignore the macOS proxy setting, other companies' servers that are not in `leash block` (a firewall such as LuLu shows those connections), and requests to Google.
 
 **Tested on Linux** with Electron 45.8.2 and local test servers: recording, blocked server, refused certificate, bot check, closed terminal, crash and cleanup. **Not tested:** macOS, the real Claude app, and Anthropic's real servers.
 

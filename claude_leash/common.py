@@ -4,7 +4,8 @@ from pathlib import Path
 from urllib.parse import urlsplit
 HOME = Path.home()
 DATA = HOME / "Library/Application Support/Claude"
-APP = Path("/Applications/Claude.app")
+APPS = (Path("/Applications/Claude.app"), HOME / "Applications/Claude.app")
+APP = next((p for p in APPS if p.exists()), APPS[0])
 SETTING = HOME / ".config/claude-leash/reports-folder"   # optional: one line with another folder for the reports
 def reports_folder():
     """The folder from the setting file, or the default. Reports stay away from the code."""
