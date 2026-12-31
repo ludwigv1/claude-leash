@@ -39,7 +39,7 @@ xcode-select --install
 
 - Download it from [the LuLu page](https://objective-see.org/products/lulu.html), move `LuLu.app` to the Applications folder and open it. It guides you through the approvals that macOS asks for.
 - Its **Network Monitor** opens Netiquette, a list of live connections. It is part of LuLu, so there is nothing more to install.
-- **Do not make a block rule for `Claude Helper`.** On the author's Mac, that rule stopped the whole app from connecting until it was deleted. Use LuLu to see and approve connections, and use `leash block` for the trackers. The steps are in part 2 of [NETWORK-CHECKS.md](NETWORK-CHECKS.md).
+- **Do not make a block rule for `Claude Helper`.** I made one, and the whole app could not connect until I deleted it. Use LuLu to see and approve connections, and use `leash block` for the trackers. The steps are in part 2 of [NETWORK-CHECKS.md](NETWORK-CHECKS.md).
 
 **3. Homebrew**, a program that installs other programs. Follow the steps on [brew.sh](https://brew.sh).
 
@@ -170,8 +170,8 @@ To go back to the default, delete that file.
 |---|---|
 | Files and caches (`leash scan`) | Works. Shows traces of past requests, not all of them |
 | LuLu | Shows which process connects to which server, not the content |
-| Chrome's recording option, `--log-net-log` | On the author's Mac, app 20.12914.0 wrote no log |
-| `SSLKEYLOGFILE`, a file with the encryption keys | On the author's Mac, the app wrote no keys |
+| Chrome's recording option, `--log-net-log` | I tried it with app 20.12914.0. It wrote no log |
+| `SSLKEYLOGFILE`, a file with the encryption keys | I tried it too. The app wrote no keys |
 | The app's developer tools (**Help > Troubleshooting > Enable Developer Mode**) | They show the requests of the window, not those of the app's main process |
 | `leash traffic`, with mitmproxy | Built to record both. Not tested on macOS or with the real app |
 

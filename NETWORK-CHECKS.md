@@ -26,7 +26,7 @@ sudo sfltool dumpbtm | grep -i -B4 -A8 -E 'claude|anthropic'
 4. **Get an alert for each new server.** Turn off "Allow Installed Applications" in LuLu's settings, and delete the Claude rules in the rules window. Then use Claude. For each alert, open **Details and Options** and set the rule scope to **Remote Endpoint**. If you keep the default scope, one click allows the whole process.
 5. **Allow** these, or Claude stops working: `claude.ai`, `api.anthropic.com`, `assets-proxy.anthropic.com`, `downloads.claude.ai`, `*.claudeusercontent.com`.
 
-**Do not make a block rule for `Claude Helper`.** On the author's Mac, that rule stopped the whole app from connecting until it was deleted. If this happens to you, delete the rule in LuLu's rules window, then quit Claude and open it again.
+**Do not make a block rule for `Claude Helper`.** I made one, and the whole app could not connect until I deleted it. The fix: delete the rule in LuLu's rules window, then restart Claude.
 
 **Limits**
 
