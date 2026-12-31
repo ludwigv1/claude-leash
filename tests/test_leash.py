@@ -1,12 +1,12 @@
 """Tests with made-up data. They use a temporary home folder and never touch /etc/hosts, launchd, the proxy setting or the real Claude app.
 Run: python3 -m unittest discover tests"""
-import contextlib, io, os, sys, tempfile, unittest
+import contextlib, io, json, os, shutil, sys, tempfile, unittest
 from pathlib import Path
 from unittest import mock
 sys.dont_write_bytecode = True
 TEMP = tempfile.TemporaryDirectory(); os.environ["HOME"] = TEMP.name   # before the import: the modules read HOME when they load
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from claude_leash import block, capture, cli, common, devtools, traffic, watch
+from claude_leash import block, capture, cli, common, devtools, trackers, traffic, watch
 
 def quiet(f, *a):
     out = io.StringIO()
@@ -54,16 +54,101 @@ class Reports(unittest.TestCase):
             common.SETTING.write_text("\n"); self.assertEqual(common.reports_folder(), common.HOME / "claude-leash-reports")
         finally: common.SETTING.unlink()
 
+EASY = """! a comment
+||tracker.example^
+||third.example^$third-party
+||shop.example/pixel.gif
+||onesite.example^$domain=news.example
+||picture.example^$image
+||fine.example^
+@@||fine.example^
+"""
+DISCONNECT = json.dumps({"license": "x", "categories": {
+    "Analytics": [{"Company": {"https://company.example/": ["stats.example", "ads.example/path"], "session-replay": "true"}}],
+    "Content": [{"Big": {"https://big.example/": ["big.example"]}}]}})
+
+class Trackers(unittest.TestCase):
+    def setUp(self):
+        shutil.rmtree(trackers.FOLDER, ignore_errors=True)
+        p = mock.patch.object(trackers, "LEAST", 1); p.start(); self.addCleanup(p.stop)
+    def fake(self, url, path): path.write_text(EASY if "easyprivacy" in url else DISCONNECT); return True
+    def test_only_rules_for_a_whole_server_count(self):
+        self.assertEqual(set(trackers.easyprivacy(EASY)), {"tracker.example", "third.example"})
+        self.assertEqual(trackers.disconnect(DISCONNECT), {"stats.example": "Disconnect: Analytics"})
+    def test_a_parent_domain_counts_but_a_similar_name_does_not(self):
+        lists = {"EasyPrivacy": trackers.easyprivacy(EASY)}
+        for h in ("tracker.example", "a.b.tracker.example", "A.Tracker.Example."): self.assertEqual(trackers.match(h, lists), "EasyPrivacy")
+        for h in ("nottracker.example", "tracker.example.org", "example"): self.assertEqual(trackers.match(h, lists), "")
+    def test_a_fresh_copy_is_not_downloaded_again(self):
+        with mock.patch.object(trackers, "download", side_effect=self.fake) as d:
+            trackers.refresh(); trackers.refresh(); self.assertEqual(d.call_count, 2)   # two lists, once each
+        self.assertEqual(set(trackers.load()), {"EasyPrivacy", "Disconnect"})
+    def test_a_failed_download_waits_before_the_next_try(self):
+        with mock.patch.object(trackers, "download", return_value=False) as d:
+            trackers.refresh(); trackers.refresh(); self.assertEqual(d.call_count, 2)
+        self.assertEqual(trackers.load(), {})
+    def test_an_error_page_does_not_replace_a_good_copy(self):
+        with mock.patch.object(trackers, "download", side_effect=self.fake): trackers.refresh()
+        for name in trackers.LISTS: os.utime(trackers.FOLDER / name, (0, 0))   # make them old
+        def page(url, path): path.write_text("<html>Log in to the Wi-Fi</html>"); return True
+        with mock.patch.object(trackers, "download", side_effect=page) as d: trackers.refresh(); self.assertEqual(d.call_count, 2)
+        self.assertEqual(set(trackers.load()), {"EasyPrivacy", "Disconnect"})
+
 class Watch(unittest.TestCase):
-    def run_check(self, answer):
-        with mock.patch.multiple(watch, blocked=answer, notify=mock.DEFAULT, version=lambda: "1.0", code_hosts=dict, files=lambda _: [], run=lambda *a: "", cache=lambda newer=0: []) as m:
+    LISTS = {"EasyPrivacy": {"tracker.example": "EasyPrivacy"}, "Disconnect": {"stats.example": "Disconnect: Analytics", "hcaptcha.com": "Disconnect: Anti-fraud"}}
+    def setUp(self): shutil.rmtree(watch.OUT, ignore_errors=True)
+    def run_check(self, answer, servers=(), lists=LISTS, dig=lambda *a: "", version="1.0", code=()):
+        found = [("MAIN APP", f"https://{h}/x", b"") for h in servers]
+        with mock.patch.multiple(watch, blocked=answer, notify=mock.DEFAULT, version=lambda: version, code_hosts=lambda: {h: {"a.js"} for h in code}, files=lambda _: [], run=dig, cache=lambda newer=0: found) as m, \
+             mock.patch.multiple(trackers, refresh=lambda: None, load=lambda: lists):
             return quiet(watch.check), m["notify"]
     def test_first_check_on_a_new_mac_then_a_lost_block(self):
         self.assertFalse(watch.OUT.exists())   # no reports folder yet
         out, notify = self.run_check(lambda h: True)
-        self.assertIn("OK version 1.0", out); notify.assert_not_called()
+        self.assertNotIn("ALERT", out); notify.assert_not_called()
         out, notify = self.run_check(lambda h: False)
         self.assertIn("ALERT s-cdn.anthropic.com (Sift) is not blocked", out); notify.assert_called_once()
+    def test_first_check_lists_trackers_without_a_warning(self):
+        out, notify = self.run_check(lambda h: True, ["a.tracker.example", "plain.example"])
+        self.assertIn("NOTE Known trackers among the names found so far: a.tracker.example (EasyPrivacy)", out); notify.assert_not_called()
+    def test_new_names_are_compared_and_warn_once(self):
+        self.run_check(lambda h: True, ["old.example"])
+        new = ["old.example", "a.stats.example", "plain.example", "abc.claudeusercontent.com", "js.hcaptcha.com"]
+        out, notify = self.run_check(lambda h: True, new)
+        self.assertIn("ALERT New name, known tracker (Disconnect: Analytics): a.stats.example\n", out)
+        self.assertIn("ALERT New name, unknown: plain.example", out); self.assertIn("js.hcaptcha.com. Claude needs that server", out)
+        for h in ("old.example", "claudeusercontent"): self.assertNotIn(h, out)
+        self.assertIn("known tracker", notify.call_args[0][0]); self.assertIn("2 more", notify.call_args[0][0])
+        out, notify = self.run_check(lambda h: True, new); self.assertNotIn("ALERT", out); notify.assert_not_called()
+    def test_an_alias_for_a_tracker_counts(self):
+        self.run_check(lambda h: True)
+        out, _ = self.run_check(lambda h: True, ["cdn.claude.ai"], dig=lambda *a: "cdn.claude.ai. 60 IN CNAME x.tracker.example.\nx.tracker.example. 60 IN A 192.0.2.1\n" if a[-1] == "cdn.claude.ai" else "")
+        self.assertIn("known tracker (EasyPrivacy, as x.tracker.example): cdn.claude.ai", out)
+    def test_without_lists_the_name_is_compared_later(self):
+        self.run_check(lambda h: True)
+        out, _ = self.run_check(lambda h: True, ["a.tracker.example", "plain.example"], lists={})
+        self.assertIn("New name, not compared yet, because a tracker list is missing: plain.example", out); self.assertNotIn("unknown", out)
+        out, notify = self.run_check(lambda h: True)
+        self.assertIn("ALERT New name, known tracker (EasyPrivacy): a.tracker.example", out); self.assertIn("NOTE plain.example is in no tracker list", out); notify.assert_called_once()
+    def test_a_name_in_the_code_still_warns_when_the_app_contacts_it(self):
+        self.run_check(lambda h: True)
+        out, _ = self.run_check(lambda h: True, version="2.0", code=["new.claude.ai", "tracker.example"])
+        self.assertIn("tracker.example (known tracker, EasyPrivacy)", out); self.assertNotIn("ALERT", out)
+        self.assertIn("ALERT New name, unknown: new.claude.ai", self.run_check(lambda h: True, ["new.claude.ai"], version="2.0")[0])
+    def test_an_old_warning_does_not_come_again_when_a_new_name_goes(self):
+        self.run_check(lambda h: False)
+        _, notify = self.run_check(lambda h: False, ["plain.example"]); self.assertIn("plain.example", notify.call_args[0][0])
+        _, notify = self.run_check(lambda h: False, ["plain.example"]); notify.assert_not_called()
+    def test_a_lost_block_is_shown_before_a_new_name(self):
+        self.run_check(lambda h: True)
+        _, notify = self.run_check(lambda h: False, ["plain.example"]); self.assertIn("The block for", notify.call_args[0][0])
+    def test_claudes_own_file_servers_never_warn(self):
+        self.run_check(lambda h: True)
+        for lists in ({}, self.LISTS): self.assertNotIn("ALERT", self.run_check(lambda h: True, ["abc.claudeusercontent.com"], lists=lists)[0])
+        self.assertEqual(json.loads(watch.STATE.read_text())["pending"], [])
+    def test_a_strange_name_is_not_shown(self):
+        self.run_check(lambda h: True)
+        self.assertNotIn("ALERT", self.run_check(lambda h: True, ["bad;name.example"])[0])
 
 class Proxy(unittest.TestCase):
     def test_only_listed_servers_use_the_proxy(self):

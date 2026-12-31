@@ -141,7 +141,7 @@ This part reports what others said. These are their opinions and claims, not fin
 | `leash status` | Shows the watch, the last check and the blocks | Nothing | |
 | `leash scan` | Full check of the app. Run it after an app update | Adds a folder `results/scan-<date>/` | Delete the folder |
 | `leash cookie WORD` | Traces the origin of one website's cookie, for example `leash cookie example.com` | Adds `results/cookie-<date>.txt` | Delete the file |
-| `leash watch` | One check now | Adds a line to `results/watch.log`, updates `watch-state.json` | Delete the files |
+| `leash watch` | One check now. Compares new server names with [two tracker lists](#tracker-lists) | Adds lines to `results/watch.log`, updates `watch-state.json`, downloads the lists to `results/tracker-lists/` | Delete the files |
 | `leash watch install` | Runs that check each hour and shows a warning | Adds `~/Library/LaunchAgents/local.claude-sift-watch.plist` | `leash watch uninstall` |
 | `leash block` | Shows the blocks | Nothing | |
 | `leash block apply` | Blocks Sift, Segment and Datadog | Adds lines to `/etc/hosts`, after a backup. Asks for your password | `leash block undo` |
@@ -198,12 +198,31 @@ The watch finds a problem and names the command. You decide and run it.
 | `Sift seems to use NAME. Claude needs that server` | Do not block it. A block would stop Claude |
 | `The app reached s-cdn.anthropic.com after the last check` | Quit Claude and open it again. If the warning comes back, look at `leash block` |
 | `Device check ...` | Run `leash scan` and keep the result |
+| `New name, known tracker (LIST): NAME` | The app loaded something from a server that is on a tracker list. If `leash block` shows the name as `OPEN`, run `leash block apply`. For other names, `leash` has no block. Do not block a server that the warning says Claude needs |
+| `New name, unknown: NAME` | The server is on neither list. That does not make it safe, and it does not make it a tracker. It can be the logo of a connector. Search for the name before you decide |
+| `New name, not compared yet` | A list is missing, for example because the Mac was offline. The watch compares the name later and writes the result to `watch.log` |
 
 `leash block add` accepts only a server that the watch found, and it refuses the main servers that Claude needs. The watch can be wrong. If Claude stops working after a block, use the undo command.
 
+## Tracker lists
+
+The watch compares each new server name with two public lists:
+
+| List | Licence | What `leash` uses |
+|---|---|---|
+| [EasyPrivacy](https://easylist.to/) by the EasyList authors | GPL 3 or CC BY-SA 3.0 [13] | Rules for a whole server. Not the rules for one path, one website or one file type |
+| [Disconnect Tracker Protection](https://github.com/disconnectme/disconnect-tracking-protection) by Disconnect, Inc. | CC BY-NC-SA 4.0, no commercial use [14] | All groups except `Content`, which also holds ordinary servers such as `gstatic.com`, and `ConsentManagers` |
+
+- **The lists are not in this repository**, because their licences differ from MIT. The watch downloads them from `easylist.to` and `raw.githubusercontent.com`, and again when a copy is more than 4 days old. After a failed download it waits 6 hours. If LuLu asks about `curl` and one of these two servers, this is why.
+- **The comparison runs on your Mac.** The two servers see your IP address and that `curl` downloaded a list. They do not get the names that the watch found.
+- A name also counts if a domain above it is on a list: `a.tracker.example` matches `tracker.example`. If a name is an alias for another server, the watch compares that server too. Sift was hidden behind such an alias.
+- The first comparison writes the trackers among the names it already knows to `watch.log`, without a warning.
+- If you delete a list, the watch downloads it again at the next check. `leash status` shows the date of each copy.
+
 ## Security
 
-- The tool sends your data nowhere and only reads the Claude app's files. `status`, `scan`, `watch` and `block` look up the names of the tracking servers, to test the block.
+- The tool uploads nothing about you and only reads the Claude app's files. It uses the network for two things: `watch` downloads the [tracker lists](#tracker-lists), and some commands look up server names.
+- `status`, `scan` and `block` look up the names of the tracking servers, to test the block. **`watch` looks up every server name that it has collected, each hour**, to find aliases for Sift. Your DNS provider can see these names. Most of them it has seen before, when Claude contacted the servers.
 - Any program that can edit this folder can change what runs each hour, and what runs when you type your password for a block. That includes AI tools with access to the folder. Read a change before you run `leash block`.
 - The results are private: they show which services and websites left traces in the app. Do not share them without reading them first.
 - The watch needs no administrator rights, on purpose. That is why it warns and does not block by itself.
@@ -247,7 +266,9 @@ GitHub runs the same tests on macOS after each push. The Tests badge shows the r
 10. [MacRumors, on the reaction and the apology](https://www.macrumors.com/2026/12/29/anthropic-removes-claude-spyware/)
 11. [B1anYu, desktop audit of 20.3155.1](https://github.com/B1anYu/claude-telemetry-audit/blob/main/telemetry/desktop.md), in Chinese
 12. [Thariq of Anthropic, 9 January 2026, copy of the thread](https://threadreaderapp.com/thread/2009689809875591565.html)
+13. [EasyList, licences](https://easylist.to/pages/licence.html)
+14. [Disconnect, licence of the lists](https://github.com/disconnectme/disconnect-tracking-protection/blob/master/LICENSE)
 
 ## Licence
 
-[MIT](LICENSE)
+[MIT](LICENSE) for the code in this repository. The two tracker lists have [their own licences](#tracker-lists).

@@ -1,6 +1,6 @@
 """The leash command: it reads what you typed and calls the matching module."""
 import argparse, contextlib, io, os, plistlib, shlex, shutil, subprocess, sys, time
-from . import behaviour, block, capture, common, cookie, devtools, overview, services, watch
+from . import behaviour, block, capture, common, cookie, devtools, overview, services, trackers, watch
 
 def save(folder, name, scan, *args):
     """Run one scan and write what it prints to a new file. A failed scan does not stop the next one."""
@@ -34,6 +34,7 @@ def run_status():
           else "runs every hour" if loaded else "installed but not loaded. Run: leash watch install")
     log = common.read(common.OUT / "watch.log").decode("utf8", "replace").splitlines()
     print("Last check:", log[-1] if log else "none")
+    print("Lists:     ", trackers.dates())
     if common.read(common.OUT / "watch-errors.log"): print("Problem:    the watch wrote errors to", common.OUT / "watch-errors.log")
     print("\nBlocks:"); block.status()
 def main():
