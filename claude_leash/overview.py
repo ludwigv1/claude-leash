@@ -1,4 +1,4 @@
-"""Quick overview: version, Sift block, device-check files, background items, live connections, cookies. Read-only."""
+"""Part of `leash scan`: the short overview, with the app version, the Sift block, traces of the device check, live connections and cookie names. It only reads."""
 import os, plistlib, re, shutil, socket, sqlite3, subprocess, tempfile, time
 from collections import Counter
 from pathlib import Path

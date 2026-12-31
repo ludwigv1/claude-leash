@@ -1,12 +1,12 @@
-"""Reads a network log (HAR file) that you exported from the Claude app's own developer tools.
-It writes addresses, field names, sizes and event names. It never writes values. It does not change or delete the HAR file."""
+"""`leash traffic FILE`: reads a network log (HAR file) that you saved from the Claude app's developer tools.
+The result has addresses, field names, sizes and event names, but never the values. Your HAR file stays as it is, so delete it yourself afterwards."""
 import json
 from collections import Counter, defaultdict
 from pathlib import Path
 from urllib.parse import parse_qsl, urlsplit
 from .common import OWN
 from .traffic import events, names, parse, safe, shape
-REPLY = ("remote_devices", "trusted_devices")   # for these, the reply shows which fields the server keeps about this Mac
+REPLY = ("remote_devices", "trusted_devices")   # the replies to these show what the server has stored about your Mac
 
 def has_cookies(entries):
     return any(h["name"].lower() in ("cookie", "authorization") for e in entries for h in e["request"].get("headers", []))
@@ -16,9 +16,9 @@ def scan(entries):
     events.clear()
     for e in entries:
         r, a = e["request"], e.get("response", {}); url = r["url"]
-        if not url.startswith(("http://", "https://", "ws://", "wss://")): continue   # data: and app-internal addresses never leave the Mac
+        if not url.startswith(("http://", "https://", "ws://", "wss://")): continue   # other addresses, such as data:, stay inside the app
         k = f"{r['method']} {shape(url)}"
-        if e.get("_fromCache"): cached[k] += 1; continue   # answered from the cache, so nothing was sent
+        if e.get("_fromCache"): cached[k] += 1; continue   # came from the cache, so nothing was sent
         if a.get("_error"): failed[f"{k} | {a['_error']}"] += 1
         count[k] += 1; body = (r.get("postData") or {}).get("text") or ""
         sent[k] += max(r.get("bodySize", 0), len(body.encode("utf-8", "replace")))

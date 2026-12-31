@@ -1,9 +1,9 @@
-"""The leash command: it reads what you typed and calls the matching module."""
+"""Reads what you typed after `leash` and starts the right part of the tool."""
 import argparse, contextlib, io, os, plistlib, shlex, shutil, subprocess, sys, time
 from . import behaviour, block, capture, common, cookie, devtools, overview, services, trackers, watch
 
 def save(folder, name, scan, *args):
-    """Run one scan and write what it prints to a new file. A failed scan does not stop the next one."""
+    """Run one scan and save its output to a file. If a scan fails, the others still run."""
     print("Scan:", name, flush=True); text = io.StringIO()
     with contextlib.redirect_stdout(text):
         try: scan(*args)
@@ -14,7 +14,7 @@ def stamp(): return time.strftime("%Y-%m-%d-%H%M%S")
 def need_app():
     if not common.APP.exists(): sys.exit("The Claude Desktop app is not in the Applications folder. There is nothing to check.")
 def run_scan():
-    folder = common.OUT / f"scan-{stamp()}"   # a new folder each time, so an old result is never overwritten
+    folder = common.OUT / f"scan-{stamp()}"   # a new folder each time, so you keep the old results
     for m in (overview, services, behaviour): save(folder, m.__name__.rsplit(".", 1)[1], m.scan)
 def run_cookie(word): save(common.OUT, f"cookie-{stamp()}", cookie.scan, word)
 def run_har(path):
@@ -28,7 +28,7 @@ def run_traffic():
 def run_status():
     print("Claude app:", common.version()); print("Reports:   ", common.REPORTS)
     try: job = plistlib.loads(watch.PLIST.read_bytes())["ProgramArguments"]
-    except Exception: job = []   # missing or damaged
+    except Exception: job = []   # not installed, or the file is damaged
     loaded = subprocess.run(["launchctl", "print", f"gui/{os.getuid()}/{watch.LABEL}"], capture_output=True).returncode == 0 if shutil.which("launchctl") else False
     print("Watch:     ", "not installed. Run: leash watch install" if not job else "starts an old script. Run: leash watch install" if str(watch.COMMAND) not in job
           else "runs every hour" if loaded else "installed but not loaded. Run: leash watch install")
@@ -51,7 +51,7 @@ def main():
     sub.add_parser("traffic", help="show what the app sends, from a network log (HAR file). Without a file: record with mitmproxy. With the word cleanup: undo a broken recording. Read NETWORK-CHECKS.md first").add_argument("file", nargs="?", metavar="FILE|cleanup", help="the HAR file from the app's developer tools, or the word cleanup")
     a = ap.parse_args()
     if sys.platform != "darwin": sys.exit("leash works only on macOS.")
-    if a.cmd in ("scan", "cookie") or (a.cmd == "watch" and a.action == "install"): need_app()   # not for the hourly check: during an app update the app is gone for a moment
+    if a.cmd in ("scan", "cookie") or (a.cmd == "watch" and a.action == "install"): need_app()   # the hourly check doesn't stop here, because the app is gone for a moment during an update
     if a.cmd == "status": run_status()
     elif a.cmd == "scan": run_scan()
     elif a.cmd == "watch": {"install": watch.install, "uninstall": watch.uninstall}.get(a.action, watch.check)()

@@ -1,5 +1,5 @@
-"""Behaviour check of the Claude app: code, native parts, remote flags, local stores, Mac rights.
-Read-only. It opens files, runs codesign and `security dump-keychain` (names only, no passwords), and sends nothing."""
+"""Part of `leash scan`: looks at what the Claude app is able to do on your Mac, what it stores there and which rights it has.
+It only reads files and asks macOS (codesign, and the names of keychain entries, not the passwords). It sends nothing."""
 import gzip, json, sqlite3, sys, time, zlib
 from collections import Counter, defaultdict
 from .common import *
@@ -22,10 +22,10 @@ RX = {k: re.compile(v.encode()) for k, v in BEHAVIOUR.items()}
 START = re.compile(rb"\b(?:spawn|spawnSync|execFile|execFileSync|exec|execSync)\(\s*[\"'`]([^\"'`\n]{1,80})")
 ADDRESS = re.compile(rb"[\"'`](?:https://[\w.-]*(?:anthropic|claude)\w*\.\w+)?(/(?:api|v1)/[\w$./{}:-]{3,140})")
 MACHO = {b"\xcf\xfa\xed\xfe", b"\xca\xfe\xba\xbe", b"\xce\xfa\xed\xfe"}
-SHOWN = 6   # different places printed per topic and file
+SHOWN = 6   # print at most this many places per topic and file, or the report gets too long
 
 def asar(p):
-    """Yield (name, bytes) for each file packed in an .asar archive. An .asar is a JSON index followed by the files, one after another."""
+    """Unpack an .asar archive, the format in which Electron apps ship their code: a JSON index, then all the files in a row."""
     with p.open("rb") as f:
         f.read(4); size = int.from_bytes(f.read(4), "little"); f.read(4)
         index = json.loads(f.read(int.from_bytes(f.read(4), "little")))
@@ -35,7 +35,7 @@ def asar(p):
                 elif "offset" in e: f.seek(8 + size + int(e["offset"])); yield path + n, f.read(e["size"])
         yield from walk(index, "")
 def app_parts():
-    """Every file of the app. Archives are opened, so a hit names the packed file."""
+    """Every file of the app, including those inside archives, so the report can name the exact file."""
     for p in files(APP):
         if p.suffix == ".asar":
             try:
@@ -82,7 +82,7 @@ def code():
         say(f"{name} | {len(d) // 1024} KB | {', '.join(fw) or 'none named'}")
 
 def unpack(raw):
-    """Body of a cached response as bytes, or None if this Python cannot unpack it."""
+    """The content of a cached response, or None if this Python version can't unpack it."""
     klen = int.from_bytes(raw[12:16], "little"); end = raw.find(b"\xd8\x41\x0d\x97\x45\x6f\xfa\xf4", 24 + klen)
     body = raw[24 + klen:end if end > 0 else None]
     m = re.search(rb"(?i)content-encoding:\s*(\w+)", raw[end:] if end > 0 else b"")
@@ -96,7 +96,7 @@ def unpack(raw):
         return None if kind == b"br" else body
     except Exception: return None
 def flags_in(o):
-    """Find each "features" table in a JSON value. Yield (flag name, value)."""
+    """Search a JSON value for lists of feature switches, however deep they are, and give back each switch with its value."""
     if isinstance(o, dict):
         for k, v in o.items():
             if re.search(r"(?i)^(features|feature_?gates|flags|growthbook)$", str(k)) and isinstance(v, dict):

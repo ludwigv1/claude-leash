@@ -1,10 +1,12 @@
-"""Tests with made-up data. They use a temporary home folder and never touch /etc/hosts, launchd, the proxy setting or the real Claude app.
-Run: python3 -m unittest discover tests"""
+"""You can run these tests without worry: they use made-up data and a temporary home folder.
+They don't change your hosts file, your hourly watch, your proxy setting or the Claude app.
+
+To run them, type this in the claude-leash folder: python3 -m unittest discover tests"""
 import contextlib, io, json, os, shutil, sys, tempfile, unittest
 from pathlib import Path
 from unittest import mock
 sys.dont_write_bytecode = True
-TEMP = tempfile.TemporaryDirectory(); os.environ["HOME"] = TEMP.name   # before the import: the modules read HOME when they load
+TEMP = tempfile.TemporaryDirectory(); os.environ["HOME"] = TEMP.name   # has to come before the import below, because the tool looks up the home folder as soon as it loads
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from claude_leash import block, capture, cli, common, devtools, trackers, traffic, watch
 
@@ -81,7 +83,7 @@ class Trackers(unittest.TestCase):
         for h in ("nottracker.example", "tracker.example.org", "example"): self.assertEqual(trackers.match(h, lists), "")
     def test_a_fresh_copy_is_not_downloaded_again(self):
         with mock.patch.object(trackers, "download", side_effect=self.fake) as d:
-            trackers.refresh(); trackers.refresh(); self.assertEqual(d.call_count, 2)   # two lists, once each
+            trackers.refresh(); trackers.refresh(); self.assertEqual(d.call_count, 2)   # one download for each list
         self.assertEqual(set(trackers.load()), {"EasyPrivacy", "Disconnect"})
     def test_a_failed_download_waits_before_the_next_try(self):
         with mock.patch.object(trackers, "download", return_value=False) as d:
@@ -89,7 +91,7 @@ class Trackers(unittest.TestCase):
         self.assertEqual(trackers.load(), {})
     def test_an_error_page_does_not_replace_a_good_copy(self):
         with mock.patch.object(trackers, "download", side_effect=self.fake): trackers.refresh()
-        for name in trackers.LISTS: os.utime(trackers.FOLDER / name, (0, 0))   # make them old
+        for name in trackers.LISTS: os.utime(trackers.FOLDER / name, (0, 0))   # pretend that the copies are very old
         def page(url, path): path.write_text("<html>Log in to the Wi-Fi</html>"); return True
         with mock.patch.object(trackers, "download", side_effect=page) as d: trackers.refresh(); self.assertEqual(d.call_count, 2)
         self.assertEqual(set(trackers.load()), {"EasyPrivacy", "Disconnect"})
@@ -103,7 +105,7 @@ class Watch(unittest.TestCase):
              mock.patch.multiple(trackers, refresh=lambda: None, load=lambda: lists):
             return quiet(watch.check), m["notify"]
     def test_first_check_on_a_new_mac_then_a_lost_block(self):
-        self.assertFalse(watch.OUT.exists())   # no reports folder yet
+        self.assertFalse(watch.OUT.exists())   # like a new Mac: no reports folder yet
         out, notify = self.run_check(lambda h: True)
         self.assertNotIn("ALERT", out); notify.assert_not_called()
         out, notify = self.run_check(lambda h: False)
@@ -156,7 +158,7 @@ class Proxy(unittest.TestCase):
     def test_cleanup_without_a_recording(self): self.assertIn("Nothing to clean up", quiet(capture.cleanup))
 
 class Stranger(unittest.TestCase):
-    """A Mac with nothing but macOS and Python."""
+    """Someone who has only macOS and Python, and none of the extra programs."""
     def test_recording_without_mitmproxy_says_what_is_missing(self):
         with mock.patch.object(capture.shutil, "which", return_value=None), self.assertRaises(SystemExit) as e: capture.record(Path(TEMP.name) / "out.txt")
         self.assertIn("needs mitmproxy", str(e.exception)); self.assertFalse(capture.WORK.exists())

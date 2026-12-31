@@ -1,17 +1,18 @@
-"""mitmproxy add-on. Logs what the Claude app sends: address, field names and sizes. It never writes values, cookies or keys, and it changes no request.
-`leash traffic` starts mitmdump with this file and passes the result path. mitmdump runs it alone, so it imports nothing from the package."""
+"""The add-on that runs inside mitmproxy while `leash traffic` records. It notes where the Claude app sends data, the field names and the sizes.
+It never writes values, cookies or keys, and it doesn't change the requests.
+mitmproxy loads this file on its own, so it can't import the other files of the tool."""
 import json, os, re
 from collections import Counter, defaultdict
 from pathlib import Path
 from urllib.parse import parse_qsl, urlsplit
-OUT = Path(os.environ.get("LEASH_TRAFFIC_FILE", "traffic.txt"))   # only mitmdump writes here
-REPLY = ("remote_devices", "trusted_devices")   # for these, the reply shows which fields the server keeps about this Mac
+OUT = Path(os.environ.get("LEASH_TRAFFIC_FILE", "traffic.txt"))   # capture.py sets this path
+REPLY = ("remote_devices", "trusted_devices")   # the replies to these show what the server has stored about your Mac
 count, sent, fields, events, reply = Counter(), Counter(), defaultdict(Counter), Counter(), defaultdict(Counter)
 unread, errors, skip, stop = Counter(), Counter(), set(), []
 def shape(url):
     u = urlsplit(url)
     return (u.hostname or "?") + "/".join("<id>" if len(s) > 24 or re.search(r"\d{3}", s) else s for s in u.path.split("/")[:9])
-def safe(name):   # a field name can hold an ID or a file path: hide it unless it looks like a plain name
+def safe(name):   # some apps put IDs or file paths in field names, so only show names that look harmless
     return name if re.fullmatch(r"[A-Za-z_$@][\w$.@-]{0,39}", name) and not re.search(r"\d{4}|[0-9a-f]{12}", name) else "<name>"
 def names(o, path=""):
     if isinstance(o, dict):
@@ -28,7 +29,7 @@ def parse(body, kind):
     for line in body.splitlines():
         try: rows.append(json.loads(line))
         except ValueError: pass
-    if not rows and "form-urlencoded" in kind: rows = dict(parse_qsl(body.decode("utf-8", "replace")))   # drops parts without "=", they could be values
+    if not rows and "form-urlencoded" in kind: rows = dict(parse_qsl(body.decode("utf-8", "replace")))   # this skips parts without "=", because they could be values
     return rows
 def short(f): return ", ".join(list(f)[:150]) + (f" ... and {len(f) - 150} more" if len(f) > 150 else "")
 def save():
@@ -54,10 +55,10 @@ def request(flow):
     if sum(count.values()) % 25 == 0: save()
 def responseheaders(flow):
     if flow.response.headers.get("cf-mitigated") == "challenge" and not stop:
-        # The server asks for a bot check. Do not continue: stop, so that Claude connects directly again.
+        # The server wants a bot check. Stop here and let Claude connect directly again.
         stop.append("the server asked for a bot check at " + shape(flow.request.pretty_url)); save()
         from mitmproxy import ctx; ctx.master.shutdown()
-    # Pass replies on at once, or chat text would arrive only when the answer is complete.
+    # Pass replies on as they arrive. Otherwise a chat answer would only show up when it is complete.
     if not any(w in flow.request.path for w in REPLY): flow.response.stream = True
 def response(flow):
     if any(w in flow.request.path for w in REPLY) and not flow.response.stream:
@@ -67,7 +68,7 @@ def error(flow): errors[key(flow.request)] += 1
 def websocket_message(flow):
     m = flow.websocket.messages[-1]
     if m.from_client: k = f"WEBSOCKET {shape(flow.request.pretty_url)}"; count[k] += 1; sent[k] += len(m.content)
-def tls_clienthello(data):   # after one refusal, leave that server alone, so that this part of the app works again
+def tls_clienthello(data):   # if the app refused our certificate for a server once, leave that server alone, so that part of the app works again
     if data.client_hello.sni in skip: data.ignore_connection = True; unread[data.client_hello.sni] += 1
 def tls_failed_client(data):
     h = data.context.client.sni

@@ -1,4 +1,4 @@
-"""Shared read-only helpers. Nothing here changes the Claude app or sends data."""
+"""Small helpers that the other files share. They only read, and they send nothing."""
 import os, plistlib, re, subprocess
 from pathlib import Path
 from urllib.parse import urlsplit
@@ -6,9 +6,9 @@ HOME = Path.home()
 DATA = HOME / "Library/Application Support/Claude"
 APPS = (Path("/Applications/Claude.app"), HOME / "Applications/Claude.app")
 APP = next((p for p in APPS if p.exists()), APPS[0])
-SETTING = HOME / ".config/claude-leash/reports-folder"   # optional: one line with another folder for the reports
+SETTING = HOME / ".config/claude-leash/reports-folder"   # optional file with one line: the folder where you want your reports
 def reports_folder():
-    """The folder from the setting file, or the default. Reports stay away from the code."""
+    """The folder you chose in the setting file, or ~/claude-leash-reports. It is outside the code folder, so you don't publish your reports by accident."""
     try: other = SETTING.read_text().strip()
     except OSError: other = ""
     return HOME / (Path(other).expanduser() if other else "claude-leash-reports")
@@ -16,7 +16,7 @@ REPORTS = reports_folder()
 OUT = REPORTS / "results"
 OWN = re.compile(r"(^|\.)(anthropic\.com|claude\.ai|claude\.com|claudeusercontent\.com)$")
 SIFT = re.compile(r"siftscience|sift\.com|hexagon-cdn", re.I)
-SIFT_CERT = re.compile(rb"[\x0c\x13].Sift Science")   # company name inside a TLS certificate
+SIFT_CERT = re.compile(rb"[\x0c\x13].Sift Science")   # how the company name looks inside a certificate
 
 def files(root):
     for d, _, names in os.walk(root):
@@ -36,7 +36,7 @@ def store(p):
     r = p.relative_to(DATA).parts
     return r[1] if r[0] == "Partitions" else "MAIN APP"
 def cache(newer=0):
-    """Yield (store, url, raw bytes) for each cached response."""
+    """Go through the app's cache: the storage area, the address and the raw bytes of each saved response."""
     for p in files(DATA):
         if "Cache_Data" in p.parts and p.name.endswith("_0"):
             try:
@@ -46,12 +46,12 @@ def cache(newer=0):
             urls = re.findall(rb"https?://[^\s]+", d[24:24 + int.from_bytes(d[12:16], "little")])
             if urls: yield store(p), urls[-1].decode("latin1"), d
 def shape(url):
-    """Host and path with IDs hidden and the query removed."""
+    """Shorten an address to server and path. IDs are hidden and everything after the '?' is left out."""
     u = urlsplit(url)
     seg = ["<id>" if len(s) > 24 or re.search(r"\d{3}", s) else s for s in u.path.split("/")][:7]
     return (u.hostname or "?") + "/".join(seg)
 def code_hosts():
-    """Map each server name written in the app's files to the files that name it."""
+    """All server names written in the app's files, and which files they are in."""
     found = {}
     for p in files(APP):
         for h in set(re.findall(rb"(?:https?|wss?)://([a-zA-Z0-9-]+(?:\.[a-zA-Z0-9-]+)+)", read(p))):

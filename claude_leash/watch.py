@@ -1,4 +1,5 @@
-"""Warn if the Sift block stops working, Sift moves to another address, or the removed device check returns. It never edits /etc/hosts: a warning names the command that blocks the server, and you run it."""
+"""`leash watch`: warns you when the Sift block stops working, when Sift moves to another address, when the device check comes back or when the app contacts a new server.
+It never changes /etc/hosts itself. If a block can help, the warning gives you the command."""
 import json, shutil, socket, sys, time
 from email.utils import parsedate_to_datetime
 from urllib.parse import parse_qs
@@ -10,18 +11,18 @@ PLIST = HOME / f"Library/LaunchAgents/{LABEL}.plist"
 STATE = OUT / "watch-state.json"
 KNOWN = "s-cdn.anthropic.com"
 COMMAND = Path(__file__).resolve().parents[1] / "leash"
-DEVICE = re.compile(rb"device_check_token|umber[-_ ]?finch|glistening[-_ ]?summit", re.I)   # absent from app 20.12914.0
+DEVICE = re.compile(rb"device_check_token|umber[-_ ]?finch|glistening[-_ ]?summit", re.I)   # app 20.12914.0 didn't have any of these
 def blocked(h):
-    """True, False, or None if the name has no address (offline or removed)."""
+    """Is this server blocked? None means we can't tell: you are offline, or the name no longer exists."""
     try: return {x[4][0] for x in socket.getaddrinfo(h, 443)} <= {"0.0.0.0", "::", "127.0.0.1", "::1"}
     except OSError: return None
 def notify(text):
-    """With terminal-notifier, a click opens watch.log. macOS's own osascript cannot do that, so it is the fallback."""
-    tn = shutil.which("terminal-notifier", path="/opt/homebrew/bin:/usr/local/bin")   # background jobs do not know the Homebrew folder
+    """Show a warning. With terminal-notifier you can click it to open watch.log. Without it, macOS shows a plain one."""
+    tn = shutil.which("terminal-notifier", path="/opt/homebrew/bin:/usr/local/bin")   # the hourly job doesn't look in the Homebrew folders by itself
     if tn: run(tn, "-title", "Claude tracking check", "-message", text, "-open", (OUT / "watch.log").as_uri())
     else: run("osascript", "-e", "on run a", "-e", 'display notification (item 1 of a) with title "Claude tracking check"', "-e", "end run", text)
 def compare(names, aliases, lists):
-    """Map each name to its tracker labels. A name can be an alias for a tracker's own server, as with Sift, so the alias counts too."""
+    """Which of these names are known trackers? Some trackers hide behind another name, as Sift did, so this checks the server behind the name too."""
     found = {}
     for h in names:
         label = trackers.match(h, lists)
@@ -36,11 +37,11 @@ def check():
     alerts, notes = [], []
     if blocked(KNOWN) is False: alerts.append(f"{KNOWN} (Sift) is not blocked. Run: leash block apply")
     states = {h: blocked(h) for h in [*BLOCK, *META] if h != KNOWN}
-    was = set(st.get("was_blocked", []))   # a server that you never blocked gives no warning
+    was = set(st.get("was_blocked", []))   # only warn about blocks that you had
     alerts += [f"The block for {h} no longer works. Run: leash block apply{' meta' if h in META else ''}" for h in sorted(was) if states.get(h) is False]
     st["was_blocked"] = sorted(was | {h for h, ok in states.items() if ok})
     names, suspects = set(st.get("names", [])) | {KNOWN}, set(st.get("suspects", []))
-    contacted = set(st.get("contacted", names)); seen, aliases = set(), {}   # names also holds servers that are only written in the code
+    contacted = set(st.get("contacted", names)); seen, aliases = set(), {}   # "names" also has servers that are only mentioned in the code
     trackers.refresh(); lists = trackers.load()
     for area, url, d in cache(max(0, since - 300)):
         u = urlsplit(url); h = u.hostname or "?"
@@ -69,18 +70,18 @@ def check():
     for h in sorted(suspects - {KNOWN}):
         if blocked(h) is not False: continue
         if NEVER.match(h): alerts.append(f"Sift seems to use {h}. Claude needs that server, so do not block it. Read watch.log")
-        elif NAME.fullmatch(h): alerts.append(f"New Sift server, not blocked: {h}. Run: leash block add {h}")   # the name comes from the app cache: show only a plain name
+        elif NAME.fullmatch(h): alerts.append(f"New Sift server, not blocked: {h}. Run: leash block add {h}")   # the name comes from the cache, so only show it in a command if it looks like a normal server name
     complete, pending = len(lists) == len(trackers.LISTS), set(st.get("pending", []))
     new = set() if first else {h for h in seen - contacted - suspects if NAME.fullmatch(h)}
     labels = compare(new | pending, aliases, lists)
     for h in sorted(new | pending):
         if h in labels: alerts.append(f"New name, known tracker ({labels[h]}): {h}" + (". Claude needs that server, so do not block it" if NEVER.match(h) else "")); pending.discard(h)
-        elif h.endswith(".claudeusercontent.com"): continue   # Claude makes many names under this domain
+        elif h.endswith(".claudeusercontent.com"): continue   # Claude itself uses many names here
         elif complete:
             if h in pending: notes.append(f"{h} is in no tracker list"); pending.discard(h)
             else: alerts.append(f"New name, unknown: {h}")
         elif h not in pending: alerts.append(f"New name, not compared yet, because a tracker list is missing: {h}"); pending.add(h)
-    if complete and not st.get("compared"):   # once: the names from before the first comparison
+    if complete and not st.get("compared"):   # only the first time: look up the names that were there before
         old = compare(names - new, aliases, lists); st["compared"] = True
         notes.append("Known trackers among the names found so far: " + (", ".join(f"{h} ({label})" for h, label in sorted(old.items()) if NAME.fullmatch(h)) or "none"))
     alerts = sorted(set(alerts))
@@ -88,7 +89,7 @@ def check():
     with (OUT / "watch.log").open("a") as f:
         for t in [f"ALERT {a}" for a in alerts] + [f"NOTE {n}" for n in notes] or [f"OK version {v}, {len(names)} names checked"]:
             print(stamp, t); print(stamp, t, file=f)
-    fresh = [a for a in alerts if a not in st.get("alerts", [])]   # a warning that you already had stays in the log only
+    fresh = [a for a in alerts if a not in st.get("alerts", [])]   # don't show the same warning every hour
     fresh.sort(key=lambda a: a.startswith("New name"))   # a lost block is more urgent than a new name
     if fresh: notify(fresh[0] + (f" (and {len(fresh) - 1} more, see watch.log)" if len(fresh) > 1 else ""))
     st.update(last=now, names=sorted(names), suspects=sorted(suspects), alerts=alerts, contacted=sorted(contacted | seen), pending=sorted(pending)); STATE.write_text(json.dumps(st))

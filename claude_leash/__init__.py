@@ -1,1 +1,1 @@
-"""The leash tool. cli.py is the way in."""
+"""The code behind the leash command. Start reading in cli.py."""

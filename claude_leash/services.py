@@ -1,4 +1,5 @@
-"""Which outside services the app names, contacts and has cookies from. Read-only, no chat text, IDs hidden."""
+"""Part of `leash scan`: shows which other companies' services appear in the app's code, cache and cookies.
+It only reads, and it doesn't print chat text or IDs."""
 import re, shutil, sqlite3, tempfile
 from collections import Counter
 from datetime import datetime, timedelta

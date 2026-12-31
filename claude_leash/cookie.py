@@ -1,4 +1,5 @@
-"""Traces one website's cookie in the main store of the Claude app. Read-only. It prints no cookie values and sends nothing."""
+"""`leash cookie WORD`: finds out where a website's cookie in the Claude app came from.
+It only reads, and it never prints what is inside a cookie."""
 import json, re, shutil, sqlite3, sys, tempfile, time
 from collections import Counter
 from datetime import datetime, timedelta, timezone
@@ -6,18 +7,18 @@ from pathlib import Path
 from urllib.parse import urlsplit
 from . import common
 from .common import DATA, HOME, files, read, shape, store
-WORD = ""   # scan() sets it
+WORD = ""   # the website to look for, set in scan()
 def say(*a): print(*a)
 def head(t): say(f"\n=== {t} ==="); print("   ...", t, file=sys.stderr, flush=True)
 def when(c): return (datetime(1601, 1, 1) + timedelta(microseconds=c)).strftime("%Y-%m-%d %H:%M:%S") if c else "none"
 def mtime(p): return datetime.fromtimestamp(p.stat().st_mtime, timezone.utc).strftime("%Y-%m-%d %H:%M:%S")
 def hide(s):
-    """Hide IDs, mail addresses and everything after '?' in web addresses."""
+    """Take out IDs, mail addresses and everything after the '?' in a link, so the result has less private data in it."""
     s = re.sub(r"\?[^\s\"']*", "?<hidden>", s)
     s = re.sub(r"[\w.+-]+@[\w-]+\.[\w.-]+", "<mail>", s)
     return re.sub(r"[A-Za-z0-9_-]{25,}", "<id>", s)
 def rows(name, sql, args=()):
-    """Copy a database of the main store (with its side files) to a temp folder, then query the copy."""
+    """Read from a copy of the database, because Claude may be using the original. Recent changes can still be in the -wal and -journal files."""
     with tempfile.TemporaryDirectory() as t:
         for end in ("", "-wal", "-journal"):
             p = DATA / (name + end)
