@@ -11,7 +11,6 @@ One command, `leash`, that checks, watches and blocks tracking in the Claude Des
 
 **Before you use it**
 
-- **Tested only on one Mac**, the author's, and on made-up data. The recording with mitmproxy was not tested on macOS at all.
 - **It blocks a fraud check.** Anthropic lists Sift for "fraud and abuse detection" [2]. Its consumer terms forbid bypassing its protective measures [3]. This tool blocks Sift's servers. Read the terms and decide for yourself.
 - **It changes `/etc/hosts` only when you run `leash block apply`, `add` or `undo`.** The table below lists every change and how to undo it.
 
