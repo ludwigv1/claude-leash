@@ -67,7 +67,7 @@ cd claude-leash
 ./leash status
 ```
 
-`status` shows if the hourly watch runs, what the last check found, and which servers are blocked. It changes nothing.
+`status` shows if the hourly watch runs, what the last check found, how many server names it saw in the app's cache, and which servers are blocked. It changes nothing.
 
 To type `leash` in each folder, run this once in the `claude-leash` folder. It adds one line to `~/.zshrc`, the settings file of the terminal. Then open a new terminal window.
 
@@ -200,7 +200,11 @@ The watch finds a problem and names the command. You decide and run it.
 | `Device check ...` | Run `leash scan` and keep the result |
 | `New name, known tracker (LIST): NAME` | The app loaded something from a server that is on a tracker list. If `leash block` shows the name as `OPEN`, run `leash block apply`. For other names, `leash` has no block. Do not block a server that the warning says Claude needs |
 | `New name, unknown: NAME` | The server is on neither list. That does not make it safe, and it does not make it a tracker. It can be the logo of a connector. Search for the name before you decide |
+| `The watch can't open the Claude app's data folder` | Check that the Claude app is installed and that you have opened it once. If it is, macOS may refuse access. Until this is solved, the watch can't find new servers |
+| `The watch finds no server names` or `less than half of the usual server names` | If you cleared the cache, use Claude as usual: the warning ends when enough names are back. If you did not, an app update may have moved or changed the files. Look for a newer version of this tool |
 | `New name, not compared yet` | A list is missing, for example because the Mac was offline. The watch compares the name later and writes the result to `watch.log` |
+
+The watch counts the server names in the whole cache at each check and compares the number with the last normal one. It warns below half, if the normal number was 10 or more, and always at zero. A number that stays low for a week becomes the new normal. Zero never does. One gap remains: if an update starts a new cache and leaves the old files in place, the number stays normal and this warning does not come.
 
 `leash block add` accepts only a server that the watch found, and it refuses the main servers that Claude needs. The watch can be wrong. If Claude stops working after a block, use the undo command.
 

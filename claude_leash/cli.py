@@ -1,5 +1,5 @@
 """Reads what you typed after `leash` and starts the right part of the tool."""
-import argparse, contextlib, io, os, plistlib, shlex, shutil, subprocess, sys, time
+import argparse, contextlib, io, json, os, plistlib, shlex, shutil, subprocess, sys, time
 from . import behaviour, block, capture, common, cookie, devtools, overview, services, trackers, watch
 
 def save(folder, name, scan, *args):
@@ -34,6 +34,9 @@ def run_status():
           else "runs every hour" if loaded else "installed but not loaded. Run: leash watch install")
     log = common.read(common.OUT / "watch.log").decode("utf8", "replace").splitlines()
     print("Last check:", log[-1] if log else "none")
+    try: st = json.loads(watch.STATE.read_text()); now, normal = st["seen_now"], st.get("seen_normal", 0)
+    except (OSError, ValueError, KeyError, TypeError): print("Cache:      not counted yet")   # no check so far, or one by an older version
+    else: print(f"Cache:      {now} server names at the last check" + (f", {normal} at the last normal one" if now != normal else ""))
     print("Lists:     ", trackers.dates())
     if common.read(common.OUT / "watch-errors.log"): print("Problem:    the watch wrote errors to", common.OUT / "watch-errors.log")
     print("\nBlocks:"); block.status()

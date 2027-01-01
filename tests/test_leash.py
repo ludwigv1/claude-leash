@@ -99,9 +99,11 @@ class Trackers(unittest.TestCase):
 class Watch(unittest.TestCase):
     LISTS = {"EasyPrivacy": {"tracker.example": "EasyPrivacy"}, "Disconnect": {"stats.example": "Disconnect: Analytics", "hcaptcha.com": "Disconnect: Anti-fraud"}}
     def setUp(self): shutil.rmtree(watch.OUT, ignore_errors=True)
-    def run_check(self, answer, servers=(), lists=LISTS, dig=lambda *a: "", version="1.0", code=()):
+    def run_check(self, answer, servers=(), lists=LISTS, dig=lambda *a: "", version="1.0", code=(), cached=20):
         found = [("MAIN APP", f"https://{h}/x", b"") for h in servers]
-        with mock.patch.multiple(watch, blocked=answer, notify=mock.DEFAULT, version=lambda: version, code_hosts=lambda: {h: {"a.js"} for h in code}, files=lambda _: [], run=dig, cache=lambda newer=0: found) as m, \
+        common.DATA.mkdir(parents=True, exist_ok=True)
+        if cached is None: shutil.rmtree(common.DATA)   # None: the app's data folder is missing
+        with mock.patch.multiple(watch, cached_names=lambda: {f"n{i}.example" for i in range(cached or 0)}, blocked=answer, notify=mock.DEFAULT, version=lambda: version, code_hosts=lambda: {h: {"a.js"} for h in code}, files=lambda _: [], run=dig, cache=lambda newer=0: found) as m, \
              mock.patch.multiple(trackers, refresh=lambda: None, load=lambda: lists):
             return quiet(watch.check), m["notify"]
     def test_first_check_on_a_new_mac_then_a_lost_block(self):
@@ -151,6 +153,62 @@ class Watch(unittest.TestCase):
     def test_a_strange_name_is_not_shown(self):
         self.run_check(lambda h: True)
         self.assertNotIn("ALERT", self.run_check(lambda h: True, ["bad;name.example"])[0])
+
+class Blind(unittest.TestCase):
+    """The watch has to say so when it can't see the app's data any more."""
+    setUp, run_check, LISTS = Watch.setUp, Watch.run_check, Watch.LISTS
+    def state(self): return json.loads(watch.STATE.read_text())
+    def test_no_folder_or_an_empty_cache_warns_on_the_first_check_too(self):
+        for cached, text in ((None, "can't open the Claude app's data folder"), (0, "finds no server names")):
+            shutil.rmtree(watch.OUT, ignore_errors=True)
+            out, notify = self.run_check(lambda h: True, cached=cached); self.assertIn(text, out); notify.assert_called_once()
+    def test_a_folder_that_macos_refuses_warns(self):
+        with mock.patch.object(watch.os, "listdir", side_effect=PermissionError): out, _ = self.run_check(lambda h: True)
+        self.assertIn("can't open the Claude app's data folder", out)
+    def test_a_big_drop_stays_in_the_log_but_shows_one_warning(self):
+        self.run_check(lambda h: True, cached=30)
+        out, notify = self.run_check(lambda h: True, cached=14); self.assertIn("less than half", out); notify.assert_called_once()
+        out, notify = self.run_check(lambda h: True, cached=12); self.assertIn("less than half", out); notify.assert_not_called()
+        self.assertEqual((self.state()["seen_now"], self.state()["seen_normal"]), (12, 30))
+        self.assertNotIn("ALERT", self.run_check(lambda h: True, cached=25)[0]); self.assertEqual(self.state()["seen_normal"], 25)
+    def test_a_low_number_becomes_normal_after_a_week(self):
+        self.run_check(lambda h: True, cached=30); self.run_check(lambda h: True, cached=12)
+        st = self.state(); st["low_since"] -= watch.WEEK; watch.STATE.write_text(json.dumps(st))
+        self.assertNotIn("ALERT", self.run_check(lambda h: True, cached=12)[0]); self.assertEqual(self.state()["seen_normal"], 12)
+    def test_an_empty_cache_never_becomes_normal(self):
+        self.run_check(lambda h: True, cached=30)
+        with mock.patch.object(watch, "WEEK", 0):
+            for _ in range(3): self.assertIn("finds no server names", self.run_check(lambda h: True, cached=0)[0])
+    def test_small_changes_and_small_caches_do_not_warn(self):
+        for before, after in ((30, 15), (9, 1)):
+            shutil.rmtree(watch.OUT, ignore_errors=True); self.run_check(lambda h: True, cached=before)
+            self.assertNotIn("ALERT", self.run_check(lambda h: True, cached=after)[0])
+    def test_a_state_file_from_an_older_version_works(self):
+        self.run_check(lambda h: True); st = self.state()
+        for k in ("seen_now", "seen_normal"): del st[k]
+        watch.STATE.write_text(json.dumps(st))
+        self.assertNotIn("ALERT", self.run_check(lambda h: True, cached=5)[0])
+    def test_blind_hours_are_checked_later(self):
+        self.run_check(lambda h: True); last = self.state()["last"]
+        self.run_check(lambda h: True, cached=0); self.assertEqual(self.state()["last"], last)
+        self.run_check(lambda h: True); self.assertGreater(self.state()["last"], last)
+    def test_names_are_not_new_if_the_first_check_saw_nothing(self):
+        self.run_check(lambda h: True, cached=0)
+        self.assertNotIn("ALERT", self.run_check(lambda h: True, ["plain.example"])[0])
+    def test_counts_names_in_real_files_and_skips_what_it_cannot_read(self):
+        shutil.rmtree(common.DATA, ignore_errors=True)
+        def entry(url): return bytes(12) + len(url).to_bytes(4, "little") + bytes(8) + url + b"the saved answer"
+        for folder, name, data in (("Cache/Cache_Data", "a_0", entry(b"1/0/https://one.example/x")), ("Cache/Cache_Data", "b_0", entry(b"https://one.example/y")), ("Cache/Cache_Data", "c_0", b"a new format"), ("Cache/Cache_Data", "g_0", entry(b"https://[damaged/x")),
+                                   ("Partitions/site/Cache/Cache_Data", "d_0", entry(b"https://claude.ai/x")), ("Partitions/site/Cache/Cache_Data", "e_0", entry(b"https://other.example/x")), ("Other", "f_0", entry(b"https://two.example/x"))):
+            p = common.DATA / folder / name; p.parent.mkdir(parents=True, exist_ok=True); p.write_bytes(data)
+        self.assertEqual(common.cached_names(), {"one.example", "claude.ai"}); self.assertEqual(len(list(common.cache())), 4)
+    def test_status_shows_the_numbers(self):
+        def status():
+            with mock.patch.object(cli.shutil, "which", return_value=None), mock.patch.object(block, "status"): return quiet(cli.run_status)
+        self.assertIn("not counted yet", status())
+        self.run_check(lambda h: True, cached=30); self.assertIn("30 server names at the last check\n", status())
+        self.run_check(lambda h: True, cached=12); self.assertIn("12 server names at the last check, 30 at the last normal one", status())
+        watch.STATE.write_text("damaged"); self.assertIn("not counted yet", status())
 
 class Proxy(unittest.TestCase):
     def test_only_listed_servers_use_the_proxy(self):

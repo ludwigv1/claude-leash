@@ -35,6 +35,24 @@ def version():
 def store(p):
     r = p.relative_to(DATA).parts
     return r[1] if r[0] == "Partitions" else "MAIN APP"
+def address(start):
+    """The web address in a cache file. It is near the start of the file: byte 12 says how long it is, and it begins at byte 24."""
+    urls = re.findall(rb"https?://[^\s]+", start[24:24 + int.from_bytes(start[12:16], "little")])
+    url = urls[-1].decode("latin1") if urls else ""
+    try: urlsplit(url)
+    except ValueError: return ""   # a damaged address must not stop the whole check
+    return url
+def cached_names():
+    """All server names that the tool can read in the cache now, old and new. It reads only the start of each file, because the whole cache can be large."""
+    found = set()
+    for p in files(DATA):
+        if "Cache_Data" in p.parts and p.name.endswith("_0"):
+            try:
+                with p.open("rb") as f: url = address(f.read(65536))
+            except OSError: continue
+            h = urlsplit(url).hostname if url else None
+            if h and (store(p) == "MAIN APP" or OWN.search(h)): found.add(h)
+    return found
 def cache(newer=0):
     """Go through the app's cache: the storage area, the address and the raw bytes of each saved response."""
     for p in files(DATA):
@@ -43,8 +61,8 @@ def cache(newer=0):
                 if p.stat().st_mtime < newer: continue
             except OSError: continue
             d = read(p)
-            urls = re.findall(rb"https?://[^\s]+", d[24:24 + int.from_bytes(d[12:16], "little")])
-            if urls: yield store(p), urls[-1].decode("latin1"), d
+            url = address(d)
+            if url: yield store(p), url, d
 def shape(url):
     """Shorten an address to server and path. IDs are hidden and everything after the '?' is left out."""
     u = urlsplit(url)

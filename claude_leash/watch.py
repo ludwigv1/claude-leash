@@ -1,4 +1,5 @@
 """`leash watch`: warns you when the Sift block stops working, when Sift moves to another address, when the device check comes back or when the app contacts a new server.
+It also warns you when it can't read the app's data any more, or finds far fewer server names than before. Without that warning, a check that sees nothing would look like a check that found nothing.
 It never changes /etc/hosts itself. If a block can help, the warning gives you the command."""
 import json, shutil, socket, sys, time
 from email.utils import parsedate_to_datetime
@@ -30,11 +31,30 @@ def compare(names, aliases, lists):
             if not label and trackers.match(a, lists): label = f"{trackers.match(a, lists)}, as {a}"
         if label: found[h] = label
     return found
+FEW, WEEK = 10, 7 * 86400
+CAUSES = "Either the cache was cleared, which is harmless, or an app update moved or changed the files and the watch can't see new servers"
+def sight(st, now):
+    """Can the watch still see the app's data? Returns a warning, or "" if all is well.
+    It compares the number of names in the cache with the last normal number. A low number doesn't become the new normal at once, or the warning would stop after an hour.
+    The warnings don't say the number, because a text that changes would show up as a new warning each time. `leash status` shows it."""
+    try: os.listdir(DATA); st["seen_now"] = len(cached_names())
+    except OSError:
+        st["seen_now"] = 0
+        return "The watch can't open the Claude app's data folder. It is missing, or macOS refuses access. The watch is blind until this is solved"
+    n, normal = st["seen_now"], st.get("seen_normal", 0)
+    if not n: return f"The watch finds no server names in the app's cache. {CAUSES}"
+    if normal >= FEW and n < normal / 2:
+        if now - st.setdefault("low_since", now) < WEEK: return f"The watch finds less than half of the usual server names in the app's cache. {CAUSES}"
+    st["seen_normal"] = n; st.pop("low_since", None)   # a normal number, or a low one that stayed for a week
+    return ""
 def check():
     OUT.mkdir(parents=True, exist_ok=True)
     st = json.loads(STATE.read_text()) if STATE.exists() else {}
-    first, now, since = not st, time.time(), st.get("last", 0)
+    now, since = time.time(), st.get("last", 0)
+    first = not since   # also true if all checks so far saw nothing. Otherwise every name would count as new once the watch can see again
     alerts, notes = [], []
+    problem = sight(st, now)
+    if problem: alerts.append(problem)
     if blocked(KNOWN) is False: alerts.append(f"{KNOWN} (Sift) is not blocked. Run: leash block apply")
     states = {h: blocked(h) for h in [*BLOCK, *META] if h != KNOWN}
     was = set(st.get("was_blocked", []))   # only warn about blocks that you had
@@ -92,7 +112,7 @@ def check():
     fresh = [a for a in alerts if a not in st.get("alerts", [])]   # don't show the same warning every hour
     fresh.sort(key=lambda a: a.startswith("New name"))   # a lost block is more urgent than a new name
     if fresh: notify(fresh[0] + (f" (and {len(fresh) - 1} more, see watch.log)" if len(fresh) > 1 else ""))
-    st.update(last=now, names=sorted(names), suspects=sorted(suspects), alerts=alerts, contacted=sorted(contacted | seen), pending=sorted(pending)); STATE.write_text(json.dumps(st))
+    st.update(last=now if st["seen_now"] else since, names=sorted(names), suspects=sorted(suspects), alerts=alerts, contacted=sorted(contacted | seen), pending=sorted(pending)); STATE.write_text(json.dumps(st))   # if it saw nothing, "last" keeps its old time, so the next check that works also covers the blind hours
 def install():
     PLIST.parent.mkdir(parents=True, exist_ok=True)
     PLIST.write_bytes(plistlib.dumps({"Label": LABEL, "ProgramArguments": [sys.executable, str(COMMAND), "watch"], "StartInterval": 3600, "RunAtLoad": True,
